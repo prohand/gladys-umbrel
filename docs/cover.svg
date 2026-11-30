@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="534" viewBox="0 0 800 534">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b1236"/>
+      <stop offset="1" stop-color="#07070d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.72" cy="0.45" r="0.5">
+      <stop offset="0" stop-color="#6c4dff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#6c4dff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="box" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c2550"/>
+      <stop offset="1" stop-color="#15122a"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8b6cff"/>
+      <stop offset="1" stop-color="#4f7bff"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="534" fill="url(#bg)"/>
+  <rect width="800" height="534" fill="url(#glow)"/>
+
+  <!-- Home server: a rounded box seen from the front, with its status light -->
+  <g transform="translate(470 120)">
+    <rect x="0" y="0" width="250" height="250" rx="46" fill="url(#box)" stroke="#8b6cff" stroke-opacity="0.6" stroke-width="3"/>
+    <rect x="24" y="24" width="202" height="202" rx="32" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="2"/>
+    <!-- App tiles running on the server -->
+    <g>
+      <rect x="45" y="45" width="44" height="44" rx="12" fill="#8b6cff"/>
+      <rect x="103" y="45" width="44" height="44" rx="12" fill="#4f7bff"/>
+      <rect x="161" y="45" width="44" height="44" rx="12" fill="#f7a23b"/>
+      <rect x="45" y="103" width="44" height="44" rx="12" fill="#32c48d"/>
+      <rect x="103" y="103" width="44" height="44" rx="12" fill="#ef5da8"/>
+      <rect x="161" y="103" width="44" height="44" rx="12" fill="#ffffff" fill-opacity="0.18"/>
+      <rect x="45" y="161" width="44" height="44" rx="12" fill="#ffffff" fill-opacity="0.18"/>
+      <rect x="103" y="161" width="44" height="44" rx="12" fill="#5ad2f4"/>
+      <rect x="161" y="161" width="44" height="44" rx="12" fill="#ffffff" fill-opacity="0.18"/>
+    </g>
+    <circle cx="125" cy="232" r="5" fill="#32c48d"/>
+  </g>
+
+  <!-- Local link between Gladys and the server -->
+  <g fill="none" stroke="url(#accent)" stroke-width="4" stroke-linecap="round">
+    <path d="M 470 410 C 420 440 360 450 300 440" stroke-dasharray="2 12"/>
+  </g>
+  <g transform="translate(560 392)" fill="#cfc6ff">
+    <path d="M 0 22 L 22 4 L 44 22 L 44 46 L 0 46 Z" fill="none" stroke="#cfc6ff" stroke-width="4" stroke-linejoin="round"/>
+    <rect x="17" y="30" width="10" height="16" rx="2"/>
+  </g>
+
+  <!-- Name -->
+  <text x="70" y="250" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="96" font-weight="700" fill="#ffffff" letter-spacing="-2">Umbrel</text>
+  <rect x="74" y="276" width="120" height="8" rx="4" fill="url(#accent)"/>
+  <text x="72" y="334" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="30" fill="#cfc6ff">Home server &amp; apps</text>
+  <text x="72" y="374" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="24" fill="#8f88b8">for Gladys Assistant · local</text>
+</svg>

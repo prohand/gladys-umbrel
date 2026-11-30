@@ -3,177 +3,571 @@
   "type": "device",
   "name": "Umbrel",
   "description": {
-    "en": "Serveurs domestiques Umbrel",
-    "fr": "Intégration Umbrel pour Gladys Assistant.",
-    "de": "Umbrel-Integration für Gladys Assistant.",
-    "es": "Integración de Umbrel para Gladys Assistant."
+    "en": "Monitor your Umbrel home server and start or stop its apps from Gladys.",
+    "fr": "Surveillez votre serveur Umbrel et démarrez ou arrêtez ses apps depuis Gladys.",
+    "de": "Überwachen Sie Ihren Umbrel-Heimserver und starten oder stoppen Sie seine Apps.",
+    "es": "Supervise su servidor Umbrel e inicie o detenga sus apps desde Gladys."
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/prohand/gladys-umbrel:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/prohand/gladys-umbrel/main/cover.png",
   "categories": ["servers"],
-  "transports": ["local", "cloud"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Connect your Umbrel",
+        "fr": "Connecter votre Umbrel",
+        "de": "Umbrel verbinden",
+        "es": "Conectar su Umbrel"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Gladys talks to umbrelOS directly on your home network, without any cloud. Enter the IP address of your Umbrel (shown in your router or in the umbrelOS settings) and the password you use to log in to umbrelOS. Two-factor authentication must be off.",
+        "fr": "Gladys dialogue directement avec umbrelOS sur votre réseau local, sans cloud. Saisissez l'adresse IP de votre Umbrel (visible dans votre box ou dans les paramètres d'umbrelOS) et le mot de passe utilisé pour vous connecter à umbrelOS. La double authentification doit être désactivée.",
+        "de": "Gladys spricht direkt in Ihrem Heimnetz mit umbrelOS, ohne Cloud. Geben Sie die IP-Adresse Ihres Umbrel (in Ihrem Router oder in den Einstellungen von umbrelOS) und das Passwort ein, mit dem Sie sich bei umbrelOS anmelden. Die Zwei-Faktor-Authentifizierung muss deaktiviert sein.",
+        "es": "Gladys se comunica directamente con umbrelOS en su red local, sin nube. Introduzca la dirección IP de su Umbrel (visible en su router o en los ajustes de umbrelOS) y la contraseña con la que inicia sesión en umbrelOS. La autenticación en dos pasos debe estar desactivada."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://umbrel.com/umbrelos",
+          "label": {
+            "en": "About umbrelOS",
+            "fr": "À propos d’umbrelOS",
+            "de": "Über umbrelOS",
+            "es": "Acerca de umbrelOS"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "host",
+      "type": "string",
+      "label": {
+        "en": "Umbrel address",
+        "fr": "Adresse de l’Umbrel",
+        "de": "Adresse des Umbrel",
+        "es": "Dirección del Umbrel"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "IP address or URL of the Umbrel on your network. The umbrel.local name does not work from Gladys: use the IP address.",
+        "fr": "Adresse IP ou URL de l'Umbrel sur votre réseau. Le nom umbrel.local ne fonctionne pas depuis Gladys : utilisez l'adresse IP.",
+        "de": "IP-Adresse oder URL des Umbrel in Ihrem Netz. Der Name umbrel.local funktioniert in Gladys nicht: Verwenden Sie die IP-Adresse.",
+        "es": "Dirección IP o URL del Umbrel en su red. El nombre umbrel.local no funciona desde Gladys: use la dirección IP."
+      },
+      "placeholder": {
+        "en": "e.g. 192.168.1.20",
+        "fr": "ex. 192.168.1.20",
+        "de": "z. B. 192.168.1.20",
+        "es": "p. ej. 192.168.1.20"
+      },
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "en": "umbrelOS password",
+        "fr": "Mot de passe umbrelOS",
+        "de": "umbrelOS-Passwort",
+        "es": "Contraseña de umbrelOS"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
+      "description": {
+        "en": "Password of the owner account, the one you type on the umbrelOS login page.",
+        "fr": "Mot de passe du compte propriétaire, celui saisi sur la page de connexion d’umbrelOS.",
+        "de": "Passwort des Eigentümerkontos, das Sie auf der Anmeldeseite von umbrelOS eingeben.",
+        "es": "Contraseña de la cuenta del propietario, la que escribe en la página de inicio de sesión de umbrelOS."
+      },
+      "required": true
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often the Umbrel is read, in seconds (30 seconds minimum).",
+        "fr": "Fréquence de lecture de l'Umbrel, en secondes (30 secondes minimum).",
+        "de": "Wie oft der Umbrel gelesen wird, in Sekunden (mindestens 30 Sekunden).",
+        "es": "Frecuencia de lectura del Umbrel, en segundos (30 segundos como mínimo)."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
+      "default": 60,
+      "min": 30,
       "max": 3600
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "server_connection_changed",
+      "label": {
+        "en": "Umbrel online or offline",
+        "fr": "Umbrel en ligne ou hors ligne",
+        "de": "Umbrel online oder offline",
+        "es": "Umbrel en línea o sin conexión"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "The Umbrel stopped answering on the network, or answers again.",
+        "fr": "L'Umbrel ne répond plus sur le réseau, ou répond de nouveau.",
+        "de": "Der Umbrel antwortet im Netz nicht mehr oder wieder.",
+        "es": "El Umbrel dejó de responder en la red, o vuelve a responder."
+      },
+      "fields": [
+        {
+          "key": "status",
+          "type": "multi_select",
+          "label": {
+            "en": "Status",
+            "fr": "État",
+            "de": "Status",
+            "es": "Estado"
+          },
+          "options": [
+            {
+              "value": "online",
+              "label": {
+                "en": "Online",
+                "fr": "En ligne",
+                "de": "Online",
+                "es": "En línea"
+              }
+            },
+            {
+              "value": "offline",
+              "label": {
+                "en": "Offline",
+                "fr": "Hors ligne",
+                "de": "Offline",
+                "es": "Sin conexión"
+              }
+            }
+          ]
+        }
+      ],
+      "variables": [
+        {
+          "key": "status",
+          "type": "string",
+          "label": {
+            "en": "Status",
+            "fr": "État",
+            "de": "Status",
+            "es": "Estado"
+          }
+        }
+      ]
+    },
+    {
+      "key": "app_state_changed",
+      "label": {
+        "en": "Umbrel app started or stopped",
+        "fr": "App Umbrel démarrée ou arrêtée",
+        "de": "Umbrel-App gestartet oder gestoppt",
+        "es": "App de Umbrel iniciada o detenida"
+      },
+      "description": {
+        "en": "An app of the Umbrel started or stopped outside Gladys (umbrelOS, crash, update).",
+        "fr": "Une app de l'Umbrel a démarré ou s'est arrêtée hors de Gladys (umbrelOS, plantage, mise à jour).",
+        "de": "Eine App des Umbrel wurde außerhalb von Gladys gestartet oder gestoppt (umbrelOS, Absturz, Update).",
+        "es": "Una app del Umbrel se inició o se detuvo fuera de Gladys (umbrelOS, fallo, actualización)."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Umbrel app",
+            "fr": "App Umbrel",
+            "de": "Umbrel-App",
+            "es": "App de Umbrel"
+          }
         },
         {
-          "key": "target",
+          "key": "state",
           "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "New state",
+            "fr": "Nouvel état",
+            "de": "Neuer Status",
+            "es": "Nuevo estado"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "running",
+              "label": {
+                "en": "Running",
+                "fr": "Démarrée",
+                "de": "Läuft",
+                "es": "En ejecución"
+              }
+            },
+            {
+              "value": "stopped",
+              "label": {
+                "en": "Stopped",
+                "fr": "Arrêtée",
+                "de": "Gestoppt",
+                "es": "Detenida"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "app_name",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "App name",
+            "fr": "Nom de l'app",
+            "de": "App-Name",
+            "es": "Nombre de la app"
+          }
+        },
+        {
+          "key": "app_id",
+          "type": "string",
+          "label": {
+            "en": "App id",
+            "fr": "Identifiant de l'app",
+            "de": "App-ID",
+            "es": "ID de la app"
+          }
+        },
+        {
+          "key": "state",
+          "type": "string",
+          "label": {
+            "en": "New state",
+            "fr": "Nouvel état",
+            "de": "Neuer Status",
+            "es": "Nuevo estado"
+          }
+        }
+      ]
+    },
+    {
+      "key": "update_available",
+      "label": {
+        "en": "umbrelOS update available",
+        "fr": "Mise à jour umbrelOS disponible",
+        "de": "umbrelOS-Update verfügbar",
+        "es": "Actualización de umbrelOS disponible"
+      },
+      "description": {
+        "en": "A new umbrelOS version is available for the Umbrel (once per version).",
+        "fr": "Une nouvelle version d'umbrelOS est disponible pour l'Umbrel (une fois par version).",
+        "de": "Eine neue umbrelOS-Version ist für den Umbrel verfügbar (einmal pro Version).",
+        "es": "Hay una nueva versión de umbrelOS disponible para el Umbrel (una vez por versión)."
+      },
+      "variables": [
+        {
+          "key": "version",
+          "type": "string",
+          "label": {
+            "en": "New version",
+            "fr": "Nouvelle version",
+            "de": "Neue Version",
+            "es": "Nueva versión"
+          }
+        },
+        {
+          "key": "current_version",
+          "type": "string",
+          "label": {
+            "en": "Installed version",
+            "fr": "Version installée",
+            "de": "Installierte Version",
+            "es": "Versión instalada"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "start_app",
+      "label": {
+        "en": "Start an Umbrel app",
+        "fr": "Démarrer une app Umbrel",
+        "de": "Umbrel-App starten",
+        "es": "Iniciar una app de Umbrel"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Start an app installed on the Umbrel.",
+        "fr": "Démarre une app installée sur l'Umbrel.",
+        "de": "Startet eine auf dem Umbrel installierte App.",
+        "es": "Inicia una app instalada en el Umbrel."
+      },
+      "timeout_seconds": 120,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Umbrel app",
+            "fr": "App Umbrel",
+            "de": "Umbrel-App",
+            "es": "App de Umbrel"
+          },
           "required": true
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "state",
+          "type": "string",
+          "label": {
+            "en": "App state",
+            "fr": "État de l'app",
+            "de": "App-Status",
+            "es": "Estado de la app"
+          }
         }
       ]
+    },
+    {
+      "key": "stop_app",
+      "label": {
+        "en": "Stop an Umbrel app",
+        "fr": "Arrêter une app Umbrel",
+        "de": "Umbrel-App stoppen",
+        "es": "Detener una app de Umbrel"
+      },
+      "description": {
+        "en": "Stop an app installed on the Umbrel.",
+        "fr": "Arrête une app installée sur l'Umbrel.",
+        "de": "Stoppt eine auf dem Umbrel installierte App.",
+        "es": "Detiene una app instalada en el Umbrel."
+      },
+      "timeout_seconds": 120,
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Umbrel app",
+            "fr": "App Umbrel",
+            "de": "Umbrel-App",
+            "es": "App de Umbrel"
+          },
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "key": "state",
+          "type": "string",
+          "label": {
+            "en": "App state",
+            "fr": "État de l'app",
+            "de": "App-Status",
+            "es": "Estado de la app"
+          }
+        }
+      ]
+    },
+    {
+      "key": "restart_app",
+      "label": {
+        "en": "Restart an Umbrel app",
+        "fr": "Redémarrer une app Umbrel",
+        "de": "Umbrel-App neu starten",
+        "es": "Reiniciar una app de Umbrel"
+      },
+      "description": {
+        "en": "Restart an app installed on the Umbrel.",
+        "fr": "Redémarre une app installée sur l'Umbrel.",
+        "de": "Startet eine auf dem Umbrel installierte App neu.",
+        "es": "Reinicia una app instalada en el Umbrel."
+      },
+      "timeout_seconds": 120,
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Umbrel app",
+            "fr": "App Umbrel",
+            "de": "Umbrel-App",
+            "es": "App de Umbrel"
+          },
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "key": "state",
+          "type": "string",
+          "label": {
+            "en": "App state",
+            "fr": "État de l'app",
+            "de": "App-Status",
+            "es": "Estado de la app"
+          }
+        }
+      ]
+    },
+    {
+      "key": "refresh",
+      "label": {
+        "en": "Read the Umbrel now",
+        "fr": "Lire l'Umbrel maintenant",
+        "de": "Umbrel jetzt lesen",
+        "es": "Leer el Umbrel ahora"
+      },
+      "description": {
+        "en": "Read the Umbrel now and pass its figures to the next actions of the scene.",
+        "fr": "Lit l'Umbrel maintenant et passe ses valeurs aux actions suivantes de la scène.",
+        "de": "Liest den Umbrel jetzt und gibt seine Werte an die nächsten Aktionen der Szene weiter.",
+        "es": "Lee el Umbrel ahora y pasa sus valores a las siguientes acciones de la escena."
+      },
+      "timeout_seconds": 30,
+      "outputs": [
+        {
+          "key": "online",
+          "type": "boolean",
+          "label": {
+            "en": "Online",
+            "fr": "En ligne",
+            "de": "Online",
+            "es": "En línea"
+          }
+        },
+        {
+          "key": "cpu_usage",
+          "type": "number",
+          "label": {
+            "en": "CPU usage (%)",
+            "fr": "Charge processeur (%)",
+            "de": "CPU-Auslastung (%)",
+            "es": "Uso de CPU (%)"
+          }
+        },
+        {
+          "key": "cpu_temperature",
+          "type": "number",
+          "label": {
+            "en": "CPU temperature (°C)",
+            "fr": "Température processeur (°C)",
+            "de": "CPU-Temperatur (°C)",
+            "es": "Temperatura de CPU (°C)"
+          }
+        },
+        {
+          "key": "memory_usage",
+          "type": "number",
+          "label": {
+            "en": "Memory usage (%)",
+            "fr": "Mémoire utilisée (%)",
+            "de": "Speichernutzung (%)",
+            "es": "Uso de memoria (%)"
+          }
+        },
+        {
+          "key": "storage_usage",
+          "type": "number",
+          "label": {
+            "en": "Storage usage (%)",
+            "fr": "Stockage utilisé (%)",
+            "de": "Festplattennutzung (%)",
+            "es": "Uso de almacenamiento (%)"
+          }
+        },
+        {
+          "key": "running_apps",
+          "type": "number",
+          "label": {
+            "en": "Running apps",
+            "fr": "Apps démarrées",
+            "de": "Laufende Apps",
+            "es": "Apps en ejecución"
+          }
+        },
+        {
+          "key": "update_available",
+          "type": "boolean",
+          "label": {
+            "en": "Update available",
+            "fr": "Mise à jour disponible",
+            "de": "Update verfügbar",
+            "es": "Actualización disponible"
+          }
+        }
+      ]
+    },
+    {
+      "key": "restart_server",
+      "label": {
+        "en": "Restart the Umbrel",
+        "fr": "Redémarrer l'Umbrel",
+        "de": "Umbrel neu starten",
+        "es": "Reiniciar el Umbrel"
+      },
+      "description": {
+        "en": "Restart the Umbrel server (its apps are stopped, then started again).",
+        "fr": "Redémarre le serveur Umbrel (ses apps sont arrêtées puis relancées).",
+        "de": "Startet den Umbrel-Server neu (seine Apps werden gestoppt und neu gestartet).",
+        "es": "Reinicia el servidor Umbrel (sus apps se detienen y se vuelven a iniciar)."
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "key": "shutdown_server",
+      "label": {
+        "en": "Shut down the Umbrel",
+        "fr": "Éteindre l'Umbrel",
+        "de": "Umbrel herunterfahren",
+        "es": "Apagar el Umbrel"
+      },
+      "description": {
+        "en": "Shut the Umbrel server down cleanly, e.g. on a power cut.",
+        "fr": "Éteint proprement le serveur Umbrel, par exemple lors d'une coupure de courant.",
+        "de": "Fährt den Umbrel-Server sauber herunter, z. B. bei einem Stromausfall.",
+        "es": "Apaga el servidor Umbrel de forma segura, por ejemplo en un corte de luz."
+      },
+      "timeout_seconds": 30
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "umbrel_status",
+      "label": {
+        "en": "Umbrel",
+        "fr": "Umbrel",
+        "de": "Umbrel",
+        "es": "Umbrel"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "CPU, memory, storage, temperature, apps and updates of the Umbrel.",
+        "fr": "Processeur, mémoire, stockage, température, apps et mises à jour de l'Umbrel.",
+        "de": "CPU, Speicher, Festplatte, Temperatur, Apps und Updates des Umbrel.",
+        "es": "CPU, memoria, almacenamiento, temperatura, apps y actualizaciones del Umbrel."
+      },
+      "icon": "server",
+      "action_timeout_seconds": 30
     }
   ]
 }

@@ -2,92 +2,120 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import { DEVICE_BLUEPRINTS } from '../src/devices/index.js';
-import { MOTION_DETECTED_TRIGGER, motionSensor } from '../src/devices/motionSensor.js';
-import { SCENE_ACTIONS } from '../src/scenes.js';
-import { normalizeConfig } from '../src/config.js';
+import { registerHandlers } from '../src/app.js';
+import { appIds } from '../src/devices/app.js';
+import { serverExternalId } from '../src/devices/server.js';
+import { SCENE_TRIGGERS } from '../src/service.js';
+import { createFakeUmbrel, umbrelConfig } from './helpers/fake-umbrel.js';
 
 const manifest = JSON.parse(
   await readFile(new URL('../gladys-assistant-integration.json', import.meta.url), 'utf8'),
 );
-const config = normalizeConfig();
+const outputsOf = (key) =>
+  (manifest.scene_actions.find((entry) => entry.key === key).outputs ?? []).map(
+    (output) => output.key,
+  );
 
-const declarationOf = (list, key) => manifest[list].find((entry) => entry.key === key);
-const keysOf = (list) => (list ?? []).map((entry) => entry.key);
-const deviceIdOf = (gladys, key) =>
-  DEVICE_BLUEPRINTS.find((bp) => bp.key === key).deviceExternalId(gladys);
+async function start(t, { umbrel = createFakeUmbrel() } = {}) {
+  const gladys = createFakeGladys({ config: umbrelConfig() });
+  const { service } = registerHandlers(gladys, { fetch: umbrel.fetch });
+  t.after(() => service.stop());
+  await gladys.connect();
+  return { gladys, service, umbrel };
+}
 
-// Let the async interval callback run to completion.
-const flush = () => new Promise((resolve) => setImmediate(resolve));
-
-test('the motion sensor fires one motion_detected event per detection, none on the clear', async (t) => {
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
-  const gladys = createFakeGladys();
-  const stopPush = motionSensor.startPush(gladys, config);
-  try {
-    t.mock.timers.tick(60_000);
-    await flush();
-    assert.equal(gladys.fake.sceneEvents.length, 1, 'one detection, one event');
-    assert.equal(gladys.fake.sceneEvents[0].key, MOTION_DETECTED_TRIGGER);
-    assert.equal(gladys.fake.states.at(-1).state, 1, 'the state is still published');
-
-    t.mock.timers.tick(10_000);
-    await flush();
-    assert.equal(gladys.fake.states.at(-1).state, 0, 'the detection is cleared');
-    assert.equal(gladys.fake.sceneEvents.length, 1, 'the clear fires no event');
-  } finally {
-    stopPush();
+function assertDeclaredOutputs(key, data) {
+  const declared = outputsOf(key);
+  for (const [output, value] of Object.entries(data ?? {})) {
+    assert.ok(declared.includes(output), `${key}: output "${output}" is not declared`);
+    assert.ok(value === null || typeof value !== 'object', `${key}: "${output}" is a scalar`);
   }
-});
+}
 
-test('motion_detected data only carries keys the trigger declares', async (t) => {
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
-  const gladys = createFakeGladys();
-  const stopPush = motionSensor.startPush(gladys, config);
-  try {
-    t.mock.timers.tick(60_000);
-    await flush();
-  } finally {
-    stopPush();
-  }
-  const [{ data }] = gladys.fake.sceneEvents;
-  const trigger = declarationOf('scene_triggers', MOTION_DETECTED_TRIGGER);
-  // The core keeps the `fields` keys (filters) and the `variables` keys
-  // (exposed to the scene): any other key would be silently dropped.
-  const declared = [...keysOf(trigger.fields), ...keysOf(trigger.variables)];
-  for (const [key, value] of Object.entries(data)) {
-    assert.ok(declared.includes(key), `data.${key} is not declared, the core would drop it`);
-    assert.ok(value === null || typeof value !== 'object', `data.${key} must be a primitive`);
-  }
-  // A `"source": "devices"` filter stores a device external_id.
-  assert.equal(data.device, deviceIdOf(gladys, 'motion-sensor'));
-  const targets = trigger.fields.find((field) => field.key === 'target').options;
-  assert.ok(
-    targets.some((option) => option.value === data.target),
-    `data.target "${data.target}" must be one of the filter options`,
+test('start_app, stop_app and restart_app drive the chosen app', async (t) => {
+  const { gladys, umbrel } = await start(t);
+  const device = appIds(gladys, 'jellyfin').device;
+  const jellyfin = () => umbrel.apps.find((app) => app.id === 'jellyfin');
+
+  const started = await gladys.fake.sceneAction('start_app', { device });
+  assert.deepEqual(started, { success: true, data: { outputs: { state: 'running' } } });
+  assert.equal(jellyfin().state, 'running');
+  assertDeclaredOutputs('start_app', started.data.outputs);
+
+  const restarted = await gladys.fake.sceneAction('restart_app', { device });
+  assert.deepEqual(restarted.data.outputs, { state: 'running' });
+  assert.equal(umbrel.procedures().filter((p) => p === 'apps.restart').length, 1);
+
+  const stopped = await gladys.fake.sceneAction('stop_app', { device });
+  assert.deepEqual(stopped.data.outputs, { state: 'stopped' });
+  assert.equal(jellyfin().state, 'stopped');
+
+  // Never an event as a consequence of an action: no scene loop.
+  assert.equal(
+    gladys.fake.sceneEvents.filter((event) => event.key === SCENE_TRIGGERS.APP_STATE_CHANGED)
+      .length,
+    0,
   );
 });
 
-test('identify_device signals the chosen device and returns the declared outputs', async () => {
-  const gladys = createFakeGladys();
-  const outputs = await SCENE_ACTIONS.identify_device(gladys, {
-    fields: { device: deviceIdOf(gladys, 'light') },
-    config,
-  });
-  assert.deepEqual(outputs, { signalled: true });
-  const declared = keysOf(declarationOf('scene_actions', 'identify_device').outputs);
-  for (const key of Object.keys(outputs)) {
-    assert.ok(declared.includes(key), `output "${key}" is not declared, the core would drop it`);
-  }
+test('an app action on the server device fails that action only', async (t) => {
+  const { gladys, umbrel } = await start(t);
+  const ack = await gladys.fake.sceneAction('stop_app', { device: serverExternalId(gladys) });
+  assert.equal(ack.success, false);
+  assert.match(ack.error, /Umbrel app/);
+  assert.ok(!umbrel.procedures().includes('apps.stop'));
 });
 
-test('identify_device reports a device that cannot signal itself through its output', async () => {
-  // Not a failure: a scene action is never a condition, the scene author
-  // gates the following actions on the output instead.
-  const gladys = createFakeGladys();
-  const outputs = await SCENE_ACTIONS.identify_device(gladys, {
-    fields: { device: deviceIdOf(gladys, 'weather-station') },
-    config,
+test('refresh hands the figures to the next actions of the scene', async (t) => {
+  const { gladys } = await start(t);
+  const ack = await gladys.fake.sceneAction('refresh', {});
+  assert.deepEqual(ack.data.outputs, {
+    online: true,
+    cpu_usage: 23.5,
+    cpu_temperature: 52.5,
+    memory_usage: 37.5,
+    storage_usage: 40,
+    running_apps: 2,
+    update_available: false,
   });
-  assert.deepEqual(outputs, { signalled: false });
+  assertDeclaredOutputs('refresh', ack.data.outputs);
+});
+
+test('refresh says offline when the Umbrel does not answer', async (t) => {
+  const { gladys, umbrel } = await start(t);
+  umbrel.online = false;
+  const ack = await gladys.fake.sceneAction('refresh', {});
+  assert.deepEqual(ack.data.outputs, { online: false });
+});
+
+test('refresh leaves out a figure the Umbrel does not give', async (t) => {
+  const { gladys } = await start(t, { umbrel: createFakeUmbrel({ cpuTemperature: null }) });
+  const ack = await gladys.fake.sceneAction('refresh', {});
+  assert.equal('cpu_temperature' in ack.data.outputs, false);
+});
+
+test('restart_server and shutdown_server reach umbrelOS, without online/offline events', async (t) => {
+  const { gladys, service, umbrel } = await start(t);
+  assert.deepEqual(await gladys.fake.sceneAction('restart_server', {}), { success: true });
+  assert.ok(umbrel.procedures().includes('system.restart'));
+
+  // The Umbrel reboots: a scene bound to the connection trigger must not
+  // react to the restart it asked for.
+  umbrel.online = false;
+  await service.refresh();
+  await service.refresh();
+  umbrel.online = true;
+  await service.refresh();
+  assert.deepEqual(gladys.fake.sceneEvents, []);
+
+  assert.deepEqual(await gladys.fake.sceneAction('shutdown_server', {}), { success: true });
+  assert.ok(umbrel.procedures().includes('system.shutdown'));
+});
+
+test('every scene action is registered', async (t) => {
+  const { gladys } = await start(t);
+  for (const { key } of manifest.scene_actions) {
+    const ack = await gladys.fake.sceneAction(key, { device: appIds(gladys, 'nextcloud').device });
+    assert.doesNotMatch(ack.error ?? '', /not implemented/i, key);
+  }
 });

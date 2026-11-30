@@ -1,8 +1,12 @@
 # Umbrel
 
-Serveurs domestiques Umbrel
+Monitor your [Umbrel](https://umbrel.com) home server from Gladys and start or stop its apps, over your home network (no cloud).
 
-_Intégration Umbrel pour Gladys Assistant._
+_Surveillez votre serveur Umbrel et démarrez ou arrêtez ses apps depuis Gladys, en local._
+
+- An "Umbrel" device: online, CPU usage and temperature, memory, storage, uptime, umbrelOS version, update available, running apps.
+- One device per installed app, with an on/off switch.
+- Scene triggers (online/offline, app started/stopped, update available), scene actions (start/stop/restart an app, read now, restart/shut down) and a dashboard widget.
 
 An external integration for [Gladys Assistant](https://gladysassistant.com), built with the official SDK [`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js) (`^0.16.1`), from the [official JavaScript template](https://github.com/GladysAssistant/integration-template-js).
 

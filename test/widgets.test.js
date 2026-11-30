@@ -2,76 +2,165 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateWidgetContent } from '@gladysassistant/integration-sdk';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import { buildDiscoveredDevices } from '../src/devices/index.js';
-import { simulateLanSession } from '../src/devices/plug.js';
-import { DEMO_STATUS_WIDGET, WIDGETS, refreshWidgets } from '../src/widgets.js';
-import { normalizeConfig } from '../src/config.js';
+import { registerHandlers } from '../src/app.js';
+import { NOT_CONFIGURED } from '../src/messages.js';
+import { UMBREL_STATUS_WIDGET, WIDGET_KEYS, refreshWidgets } from '../src/widgets.js';
+import { createFakeUmbrel, umbrelConfig } from './helpers/fake-umbrel.js';
 
-const gladys = createFakeGladys();
-const config = normalizeConfig();
-const demoStatus = WIDGETS[DEMO_STATUS_WIDGET];
+async function start(t, { umbrel = createFakeUmbrel(), config = umbrelConfig() } = {}) {
+  const gladys = createFakeGladys({ config });
+  const { service } = registerHandlers(gladys, { fetch: umbrel.fetch });
+  t.after(() => service.stop());
+  await gladys.connect();
+  return { gladys, service, umbrel };
+}
 
-// What the SDK passes to onWidgetGet, plus the config index.js adds.
-const getContent = (cfg = config) =>
-  demoStatus.get(gladys, { settings: {}, language: 'en', units: 'metric', config: cfg });
+async function contentOf(gladys, options = { language: 'en', units: 'metric' }) {
+  const ack = await gladys.fake.widgetGet(UMBREL_STATUS_WIDGET, options);
+  assert.equal(ack.success, true);
+  return ack.data.content;
+}
 
-test('the demo_status content is rendered exactly as sent', async () => {
+const ofType = (content, type) => content.components.filter((c) => c.type === type);
+
+test('the full content is rendered exactly as sent', async (t) => {
+  const { gladys } = await start(t);
+  const content = await contentOf(gladys);
   // [] = nothing the core would drop, truncate or trim to the content budget.
-  assert.deepEqual(validateWidgetContent(await getContent()), []);
-});
-
-test('the degraded plug connection content is valid too', async () => {
-  simulateLanSession(false);
-  try {
-    const content = await getContent();
-    assert.deepEqual(validateWidgetContent(content), []);
-    const status = content.components.find((component) => component.type === 'status');
-    assert.ok(
-      status.items.some((item) => item.color === 'warning'),
-      'degraded shows a warning',
-    );
-  } finally {
-    simulateLanSession(true);
-  }
-});
-
-test('the live tiles reference features the integration publishes', async () => {
-  const featureIds = new Set(
-    buildDiscoveredDevices(gladys, config).flatMap((device) =>
-      device.features.map((feature) => feature.external_id),
-    ),
+  assert.deepEqual(validateWidgetContent(content), []);
+  assert.deepEqual(
+    ofType(content, 'gauge').map((gauge) => gauge.value),
+    [23, 38, 40],
   );
-  const liveTiles = (await getContent()).components.filter((c) => c.device_feature);
-  assert.ok(liveTiles.length > 0, 'the template demonstrates a device-bound tile');
-  for (const tile of liveTiles) {
-    assert.ok(featureIds.has(tile.device_feature), `unknown feature ${tile.device_feature}`);
-  }
-});
-
-test('every button action of the content is handled and answers a short toast', async () => {
-  const buttons = (await getContent()).components.filter((c) => c.type === 'button' && c.action);
-  assert.ok(buttons.length > 0, 'the template demonstrates a widget action');
-  for (const { action } of buttons) {
-    const message = await demoStatus.action(gladys, {
-      actionKey: action.key,
-      params: action.params ?? {},
-      settings: {},
-      config,
-    });
-    assert.ok(message.en, 'the toast carries at least the mandatory `en` text');
-    assert.ok(message.en.length <= 200, 'toasts are capped at 200 characters');
-  }
-});
-
-test('an unknown widget action fails, so the user sees the error', async () => {
-  await assert.rejects(
-    demoStatus.action(gladys, { actionKey: 'unknown', params: {}, settings: {}, config }),
-    /Unknown widget action/,
+  assert.equal(ofType(content, 'value')[0].unit, '°C');
+  const [apps] = ofType(content, 'card-list');
+  assert.deepEqual(
+    apps.items.map((item) => [item.title, item.badge.text.en]),
+    [
+      ['Nextcloud', 'Running'],
+      ['Bitcoin Node', 'Running'],
+      ['Jellyfin', 'Stopped'],
+    ],
   );
+  const [status] = ofType(content, 'status');
+  assert.deepEqual(
+    status.items.map((item) => item.label.en),
+    ['Connection', 'umbrelOS', 'Update', 'Running apps', 'Uptime'],
+  );
+  assert.equal(status.items[3].value, '2 / 3');
+  assert.deepEqual(status.items[4].value.en, '3d 4h');
+});
+
+test('every text of the content exists in the four languages', async (t) => {
+  const { gladys } = await start(t);
+  const texts = [];
+  const collect = (value) => {
+    if (value && typeof value === 'object') {
+      if (typeof value.en === 'string') {
+        texts.push(value);
+      } else {
+        Object.values(value).forEach(collect);
+      }
+    }
+  };
+  collect(await contentOf(gladys));
+  assert.ok(texts.length > 0);
+  for (const text of texts) {
+    for (const lang of ['en', 'fr', 'de', 'es']) {
+      assert.equal(typeof text[lang], 'string', `${text.en}: missing ${lang}`);
+    }
+  }
+});
+
+test('a US dashboard reads the temperature in Fahrenheit', async (t) => {
+  const { gladys } = await start(t);
+  const content = await contentOf(gladys, { language: 'en', units: 'us' });
+  const [temperature] = ofType(content, 'value');
+  assert.equal(temperature.unit, '°F');
+  assert.equal(temperature.value, 127);
+});
+
+test('a busy, crowded Umbrel still fits the content budget', async (t) => {
+  const umbrel = createFakeUmbrel({
+    cpu: { threads: 4, totalUsed: 97 },
+    update: { available: true, version: '1.5.0', name: 'umbrelOS 1.5.0', releaseNotes: '' },
+  });
+  umbrel.apps = Array.from({ length: 20 }, (_, index) => ({
+    id: `app-${index}`,
+    name: `A very long application name number ${index} that goes on`,
+    version: '1.0.0',
+    state: index % 3 === 0 ? 'updating' : 'running',
+  }));
+  const { gladys } = await start(t, { umbrel });
+  const content = await contentOf(gladys);
+  assert.deepEqual(validateWidgetContent(content), []);
+  assert.equal(ofType(content, 'card-list')[0].items.length, 8);
+  assert.equal(ofType(content, 'gauge')[0].color, 'danger');
+});
+
+test('an Umbrel without apps says so', async (t) => {
+  const umbrel = createFakeUmbrel({ apps: [] });
+  const { gladys } = await start(t, { umbrel });
+  const content = await contentOf(gladys);
+  assert.deepEqual(validateWidgetContent(content), []);
+  assert.equal(ofType(content, 'card-list').length, 0);
+  assert.match(ofType(content, 'text')[0].text.en, /No app/);
+});
+
+test('not configured: the card says what to do, without a button', async (t) => {
+  const { gladys } = await start(t, { config: {} });
+  const content = await contentOf(gladys);
+  assert.deepEqual(validateWidgetContent(content), []);
+  assert.deepEqual(ofType(content, 'text')[0].text, NOT_CONFIGURED);
+  assert.equal(ofType(content, 'button').length, 0);
+});
+
+test('unreachable from the start: the card explains, the button retries', async (t) => {
+  const { gladys } = await start(t, { umbrel: createFakeUmbrel({ online: false }) });
+  const content = await contentOf(gladys);
+  assert.deepEqual(validateWidgetContent(content), []);
+  assert.match(ofType(content, 'text')[0].text.en, /unreachable/);
+  assert.equal(ofType(content, 'button').length, 1);
+});
+
+test('offline after a good read: the last figures stay, the connection turns red', async (t) => {
+  const { gladys, service, umbrel } = await start(t);
+  umbrel.online = false;
+  await service.refresh();
+  await service.refresh();
+  const content = await contentOf(gladys);
+  assert.deepEqual(validateWidgetContent(content), []);
+  const [status] = ofType(content, 'status');
+  assert.equal(status.items[0].value.en, 'Offline');
+  assert.equal(status.items[0].color, 'danger');
+  assert.ok(!status.items.some((item) => item.label.en === 'Uptime'), 'no stale uptime');
+});
+
+test('the refresh button reads the Umbrel and answers a short toast', async (t) => {
+  const { gladys, umbrel } = await start(t);
+  const content = await contentOf(gladys);
+  const [button] = ofType(content, 'button');
+  const reads = umbrel.procedures().filter((p) => p === 'apps.list').length;
+  const ack = await gladys.fake.widgetAction(UMBREL_STATUS_WIDGET, button.action.key, {});
+  assert.equal(ack.success, true);
+  assert.equal(umbrel.procedures().filter((p) => p === 'apps.list').length, reads + 1);
+  const { message } = ack.data;
+  assert.ok(message.en.length <= 200);
+
+  umbrel.online = false;
+  const failed = await gladys.fake.widgetAction(UMBREL_STATUS_WIDGET, button.action.key, {});
+  assert.match(failed.data.message.en, /unreachable/);
+});
+
+test('an unknown widget action fails, so the user sees the error', async (t) => {
+  const { gladys } = await start(t);
+  const ack = await gladys.fake.widgetAction(UMBREL_STATUS_WIDGET, 'unknown', {});
+  assert.equal(ack.success, false);
+  assert.match(ack.error, /Unknown widget action/);
 });
 
 test('refreshWidgets nudges every widget', () => {
   const fresh = createFakeGladys();
   refreshWidgets(fresh);
-  assert.deepEqual(fresh.fake.widgetRefreshes, Object.keys(WIDGETS));
+  assert.deepEqual(fresh.fake.widgetRefreshes, WIDGET_KEYS);
 });

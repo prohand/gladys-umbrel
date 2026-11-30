@@ -1,33 +1,53 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeConfig, DEFAULT_CONFIG } from '../src/config.js';
+import {
+  DEFAULT_CONFIG,
+  MAX_POLL_FREQUENCY,
+  MIN_POLL_FREQUENCY,
+  baseUrlOf,
+  isConfigured,
+  normalizeConfig,
+} from '../src/config.js';
 
 test('normalizeConfig returns the defaults when called with no argument', () => {
   assert.deepEqual(normalizeConfig(), DEFAULT_CONFIG);
 });
 
-test('normalizeConfig keeps user values over the defaults', () => {
-  const config = normalizeConfig({ latitude: 45.5, longitude: -73.6, unit: 'fahrenheit' });
-  assert.equal(config.latitude, 45.5);
-  assert.equal(config.longitude, -73.6);
-  assert.equal(config.unit, 'fahrenheit');
+test('normalizeConfig keeps the user values and trims the address', () => {
+  const config = normalizeConfig({ host: '  192.168.1.20 ', password: ' secret ' });
+  assert.equal(config.host, '192.168.1.20');
+  // A password is taken as typed: spaces can be part of it.
+  assert.equal(config.password, ' secret ');
 });
 
-test('normalizeConfig coerces numeric strings coming from a form', () => {
-  const config = normalizeConfig({ latitude: '48.8', longitude: '2.3', poll_frequency: '600' });
-  assert.equal(config.latitude, 48.8);
-  assert.equal(config.longitude, 2.3);
-  assert.equal(config.poll_frequency, 600);
-  assert.equal(typeof config.poll_frequency, 'number');
+test('normalizeConfig coerces and bounds the refresh interval', () => {
+  assert.equal(normalizeConfig({ poll_frequency: '120' }).poll_frequency, 120);
+  assert.equal(normalizeConfig({ poll_frequency: 5 }).poll_frequency, MIN_POLL_FREQUENCY);
+  assert.equal(normalizeConfig({ poll_frequency: 99999 }).poll_frequency, MAX_POLL_FREQUENCY);
+  assert.equal(
+    normalizeConfig({ poll_frequency: 'often' }).poll_frequency,
+    DEFAULT_CONFIG.poll_frequency,
+  );
 });
 
-test('normalizeConfig falls back to the default for a missing numeric field', () => {
-  const config = normalizeConfig({ unit: 'celsius' });
-  assert.equal(config.poll_frequency, DEFAULT_CONFIG.poll_frequency);
+test('baseUrlOf accepts an IP, a host name or a URL', () => {
+  assert.equal(baseUrlOf('192.168.1.20'), 'http://192.168.1.20');
+  assert.equal(baseUrlOf('umbrel.home:8080'), 'http://umbrel.home:8080');
+  assert.equal(baseUrlOf('http://192.168.1.20/'), 'http://192.168.1.20');
+  assert.equal(baseUrlOf('https://umbrel.home/login'), 'https://umbrel.home');
+  assert.equal(baseUrlOf(' 10.0.0.5 '), 'http://10.0.0.5');
 });
 
-test('GLADYS_PREFER_LOCAL defaults to true and only an explicit false disables it', () => {
-  assert.equal(normalizeConfig().GLADYS_PREFER_LOCAL, true);
-  assert.equal(normalizeConfig({ GLADYS_PREFER_LOCAL: true }).GLADYS_PREFER_LOCAL, true);
-  assert.equal(normalizeConfig({ GLADYS_PREFER_LOCAL: false }).GLADYS_PREFER_LOCAL, false);
+test('baseUrlOf refuses an empty or unusable address', () => {
+  assert.equal(baseUrlOf(''), null);
+  assert.equal(baseUrlOf(undefined), null);
+  assert.equal(baseUrlOf('ftp://192.168.1.20'), null);
+  assert.equal(baseUrlOf('http://'), null);
+});
+
+test('isConfigured needs both an address and a password', () => {
+  assert.equal(isConfigured(normalizeConfig()), false);
+  assert.equal(isConfigured(normalizeConfig({ host: '192.168.1.20' })), false);
+  assert.equal(isConfigured(normalizeConfig({ password: 'x' })), false);
+  assert.equal(isConfigured(normalizeConfig({ host: '192.168.1.20', password: 'x' })), true);
 });

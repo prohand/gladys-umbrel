@@ -2,7 +2,7 @@
   "name": "gladys-umbrel",
   "version": "1.0.0",
   "private": true,
-  "description": "Official starter template to build an external integration for Gladys Assistant with the JavaScript SDK.",
+  "description": "Umbrel integration for Gladys Assistant: monitor an Umbrel home server and control its apps, locally.",
   "type": "module",
   "main": "index.js",
   "scripts": {

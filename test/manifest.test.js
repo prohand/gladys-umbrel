@@ -7,9 +7,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { DEVICE_BLUEPRINTS, SCENE_TRIGGER_KEYS } from '../src/devices/index.js';
+import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
+import { registerHandlers } from '../src/app.js';
 import { SCENE_ACTIONS } from '../src/scenes.js';
-import { WIDGETS } from '../src/widgets.js';
+import { SCENE_TRIGGERS } from '../src/service.js';
+import { WIDGET_KEYS } from '../src/widgets.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
 
 const manifest = JSON.parse(
@@ -29,8 +31,8 @@ const allFields = [
   ...(manifest.widgets ?? []).flatMap((widget) => widget.settings ?? []),
 ];
 
-// Actions registered outside the blueprints (see index.js).
-const REGISTRY_LEVEL_ACTIONS = ['identify'];
+// Languages every text of the manifest is written in.
+const LANGUAGES = ['en', 'fr', 'de', 'es'];
 
 // Manifest fields older Gladys releases reject as unknown, with the first
 // release accepting them. The store validator refuses a manifest whose
@@ -57,13 +59,14 @@ function isAtLeast(version, required) {
   return true;
 }
 
-test('every manifest action has a registered handler', () => {
-  const handled = new Set([
-    ...DEVICE_BLUEPRINTS.flatMap((bp) => Object.keys(bp.actions ?? {})),
-    ...REGISTRY_LEVEL_ACTIONS,
-  ]);
+test('every manifest action has a registered handler', async () => {
+  // Run each action against the fake Gladys: an unregistered key is acked
+  // "not implemented". No Umbrel configured: nothing leaves the process.
+  const gladys = createFakeGladys();
+  registerHandlers(gladys);
   for (const action of manifest.actions ?? []) {
-    assert.ok(handled.has(action.key), `manifest action "${action.key}" has no handler`);
+    const ack = await gladys.fake.action(action.key, {});
+    assert.doesNotMatch(ack.error ?? '', /not implemented/i, `action "${action.key}"`);
   }
 });
 
@@ -82,7 +85,7 @@ test('declaring catalog categories requires Gladys >= 4.86.0', () => {
 
 test('declaring scene triggers, scene actions or widgets requires Gladys >= 5.1.0', () => {
   const declared = CAPABILITY_FIELDS.filter((field) => manifest[field] !== undefined);
-  assert.ok(declared.length > 0, 'the template demonstrates the capability fields');
+  assert.deepEqual(declared, CAPABILITY_FIELDS, 'the integration declares all three');
   assert.ok(
     isAtLeast(minGladysVersion(), CAPABILITY_MIN_GLADYS_VERSION),
     `${declared.join(', ')} requires gladys_version >= 5.1.0, got "${manifest.gladys_version}"`,
@@ -99,26 +102,22 @@ test('every scene_actions key has an onSceneAction handler, and vice versa', () 
   }
 });
 
-test('every widgets key has an onWidgetGet handler, and vice versa', () => {
+test('every widgets key has an onWidgetGet handler, and vice versa', async () => {
   const declared = keysOf(manifest.widgets);
+  assert.deepEqual([...declared].sort(), [...WIDGET_KEYS].sort());
+  const gladys = createFakeGladys();
+  registerHandlers(gladys);
   for (const key of declared) {
-    assert.equal(typeof WIDGETS[key]?.get, 'function', `widget "${key}" has no content handler`);
-  }
-  for (const key of Object.keys(WIDGETS)) {
-    assert.ok(declared.includes(key), `widget "${key}" is not declared in widgets`);
+    const ack = await gladys.fake.widgetGet(key, { language: 'en', units: 'metric' });
+    assert.equal(ack.success, true, `widget "${key}" has no content handler`);
   }
 });
 
 test('every scene trigger the code fires is declared in scene_triggers, and vice versa', () => {
   // An undeclared key is a 404 on publishSceneEvent; a declared key nobody
   // fires is a dead card in the scene editor.
-  const declared = keysOf(manifest.scene_triggers);
-  for (const key of SCENE_TRIGGER_KEYS) {
-    assert.ok(declared.includes(key), `trigger "${key}" is fired but not declared`);
-  }
-  for (const key of declared) {
-    assert.ok(SCENE_TRIGGER_KEYS.includes(key), `trigger "${key}" is declared but never fired`);
-  }
+  const fired = Object.values(SCENE_TRIGGERS);
+  assert.deepEqual([...keysOf(manifest.scene_triggers)].sort(), [...fired].sort());
 });
 
 test('config_schema defaults stay consistent with DEFAULT_CONFIG', () => {
@@ -135,7 +134,7 @@ test('config_schema defaults stay consistent with DEFAULT_CONFIG', () => {
 
 test('section fields are purely presentational', () => {
   const sections = manifest.config_schema.filter((f) => f.type === 'section');
-  assert.ok(sections.length > 0, 'the template demonstrates at least one section block');
+  assert.ok(sections.length > 0, 'the form opens with an intro section');
   for (const section of sections) {
     // A section stores NO value: declaring `required`, `default` or
     // `placeholder` on it rejects the manifest, and its key must never leak
@@ -160,7 +159,7 @@ test('section fields are purely presentational', () => {
 
 test('dynamic selects declare a source and no static options', () => {
   const dynamicSelects = allFields.filter((f) => f.source !== undefined);
-  assert.ok(dynamicSelects.length > 0, 'the template demonstrates a dynamic select');
+  assert.ok(dynamicSelects.length > 0, 'the app actions pick their device');
   for (const field of dynamicSelects) {
     assert.equal(field.source, 'devices', 'the only core-defined source in V1 is "devices"');
     assert.equal(
@@ -184,7 +183,7 @@ test('the manifest version is the package version, and the image is tagged with 
 test('the catalog description holds 10 to 100 characters per language', () => {
   // A store rule (the catalog card is short): a longer text rejects the
   // manifest.
-  assert.ok(manifest.description.en, 'the description needs an English text');
+  assert.deepEqual(Object.keys(manifest.description).sort(), [...LANGUAGES].sort());
   for (const [lang, text] of Object.entries(manifest.description)) {
     assert.ok(
       text.length >= 10 && text.length <= 100,
@@ -196,9 +195,49 @@ test('the catalog description holds 10 to 100 characters per language', () => {
 test('field placeholders are multi-language objects', () => {
   // Like `label` and `description`: a plain string rejects the manifest.
   const withPlaceholder = allFields.filter((f) => f.placeholder !== undefined);
-  assert.ok(withPlaceholder.length > 0, 'the template demonstrates a placeholder');
+  assert.ok(withPlaceholder.length > 0, 'the address field shows an example');
   for (const field of withPlaceholder) {
     assert.equal(typeof field.placeholder, 'object', `field "${field.key}": placeholder`);
     assert.ok(field.placeholder.en, `field "${field.key}": placeholder needs an English text`);
   }
+});
+
+test('every text of the manifest exists in English, French, German and Spanish', () => {
+  // Walk the manifest: an object holding an `en` string is a multi-language
+  // text, and must hold the four languages.
+  const missing = [];
+  const walk = (value, path) => {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walk(item, `${path}[${index}]`));
+    } else if (value && typeof value === 'object') {
+      if (typeof value.en === 'string') {
+        for (const lang of LANGUAGES) {
+          if (typeof value[lang] !== 'string' || value[lang].trim() === '') {
+            missing.push(`${path}.${lang}`);
+          }
+        }
+      } else {
+        for (const [key, child] of Object.entries(value)) {
+          walk(child, path ? `${path}.${key}` : key);
+        }
+      }
+    }
+  };
+  walk(manifest, '');
+  assert.deepEqual(missing, []);
+});
+
+test('the integration only talks to the home network', () => {
+  // umbrelOS is reached on the LAN, never through a cloud: no "prefer the
+  // local connection" toggle to honour. Umbrel works everywhere: no
+  // `countries` restriction.
+  assert.deepEqual(manifest.transports, ['local']);
+  assert.equal(manifest.countries, undefined);
+});
+
+test('the config_schema holds exactly the keys the code reads', () => {
+  const stored = manifest.config_schema.filter((field) => field.type !== 'section');
+  assert.deepEqual(stored.map((field) => field.key).sort(), Object.keys(DEFAULT_CONFIG).sort());
+  // The password is a secret: masked in the form, never sent back to the UI.
+  assert.equal(manifest.config_schema.find((field) => field.key === 'password').type, 'secret');
 });

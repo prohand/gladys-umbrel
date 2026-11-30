@@ -1,30 +1,27 @@
 // -----------------------------------------------------------------------------
 // Integration configuration.
 //
-// The configuration is filled in by the user in Gladys, from the `config_schema`
-// declared in `gladys-assistant-integration.json`. The SDK fetches it for you
-// (`gladys.getConfig()`) and notifies you of every change through
-// `gladys.onConfigUpdated()`.
-//
-// This module only provides defaults and normalizes the received object, so the
-// rest of the code never has to deal with `undefined`.
+// Filled in by the user in Gladys, from the `config_schema` of
+// `gladys-assistant-integration.json`. This module provides the defaults and
+// normalizes the received object, so the rest of the code never has to deal
+// with `undefined` or with numbers typed as strings.
 // -----------------------------------------------------------------------------
 
+// Bounds of the refresh interval, in seconds (mirrors the manifest min/max).
+export const MIN_POLL_FREQUENCY = 30;
+export const MAX_POLL_FREQUENCY = 3600;
+
 // Defaults: they MUST stay consistent with the `default` values declared in the
-// `config_schema` of the manifest.
+// `config_schema` of the manifest (test/manifest.test.js checks it).
 export const DEFAULT_CONFIG = {
-  latitude: 48.8566, // Paris
-  longitude: 2.3522,
-  unit: 'celsius', // 'celsius' | 'fahrenheit'
-  // Seconds between two reads of the polled sensors. Gladys polls at most once
-  // a minute: slower intervals are applied by skipping polls (see
-  // createPoller in src/devices/index.js).
-  poll_frequency: 300,
-  // Reserved key (NOT in config_schema): because the manifest declares both
-  // 'local' and 'cloud' in its `transports` field, Gladys shows a standard
-  // "Prefer the local connection" toggle and sends the user's choice here.
-  // Read-only for the integration; defaults to true.
-  GLADYS_PREFER_LOCAL: true,
+  // Address of the Umbrel on the home network: an IP, a host name or a URL.
+  // No default: `umbrel.local` is an mDNS name, which the integration
+  // container cannot resolve (see docs/en.md).
+  host: '',
+  // Password of the umbrelOS owner account (the one typed on the login page).
+  password: '',
+  // Seconds between two reads of the Umbrel.
+  poll_frequency: 60,
 };
 
 /**
@@ -32,14 +29,46 @@ export const DEFAULT_CONFIG = {
  * @param {Record<string, unknown>} raw config returned by the SDK
  */
 export function normalizeConfig(raw = {}) {
+  const pollFrequency = Number(raw.poll_frequency ?? DEFAULT_CONFIG.poll_frequency);
   return {
     ...DEFAULT_CONFIG,
     ...raw,
-    // Force the types: config may arrive as strings from a form.
-    latitude: Number(raw.latitude ?? DEFAULT_CONFIG.latitude),
-    longitude: Number(raw.longitude ?? DEFAULT_CONFIG.longitude),
-    poll_frequency: Number(raw.poll_frequency ?? DEFAULT_CONFIG.poll_frequency),
-    // The preference is a boolean; anything but an explicit false means true.
-    GLADYS_PREFER_LOCAL: raw.GLADYS_PREFER_LOCAL !== false,
+    host: typeof raw.host === 'string' ? raw.host.trim() : DEFAULT_CONFIG.host,
+    password: typeof raw.password === 'string' ? raw.password : DEFAULT_CONFIG.password,
+    poll_frequency: Number.isFinite(pollFrequency)
+      ? Math.min(MAX_POLL_FREQUENCY, Math.max(MIN_POLL_FREQUENCY, pollFrequency))
+      : DEFAULT_CONFIG.poll_frequency,
   };
+}
+
+/**
+ * Base URL of the umbrelOS web server, built from what the user typed:
+ * `192.168.1.20`, `umbrel.home:8080`, `http://192.168.1.20/` all work. Plain
+ * HTTP by default: it is what umbrelOS serves on the home network, while its
+ * HTTPS certificate is signed by the device's own authority.
+ * Resolves `null` when the address is missing or invalid.
+ * @param {string} host
+ */
+export function baseUrlOf(host) {
+  if (typeof host !== 'string' || host.trim() === '') {
+    return null;
+  }
+  const trimmed = host.trim();
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  try {
+    const url = new URL(withScheme);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      return null;
+    }
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether the configuration holds what is needed to reach the Umbrel.
+ */
+export function isConfigured(config) {
+  return baseUrlOf(config.host) !== null && config.password !== '';
 }
